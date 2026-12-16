@@ -75,4 +75,27 @@ describe('MetricasJefe - Pruebas Unitarias', () => {
     render(<MetricasJefe />)
     expect(screen.getByText(/Total Ventas Acumuladas/i)).toBeInTheDocument()
   })
+
+  it('6. Carga KPIs reales desde metrica-service cuando la API responde correctamente', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            totalIngresos: 950000,
+            cantidadTotalPedidos: 10,
+            pedidosPendientes: 3,
+            ultimosPedidos: [{ id: 501, cliente: 'Cliente API', total: 95000, estado: 'ENTREGADO', fecha: '2026-12-15' }]
+          }),
+          { status: 200 }
+        )
+      )
+    )
+
+    render(<MetricasJefe productos={productosPrueba} pedidos={pedidosPrueba} />)
+
+    expect(await screen.findByText('$950.000')).toBeInTheDocument()
+    expect(screen.getByText('Cliente API')).toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
 })

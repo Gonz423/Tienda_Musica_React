@@ -218,4 +218,89 @@ describe('UsuariosJefe - Pruebas Unitarias', () => {
     render(<UsuariosJefe />)
     expect(screen.getByText(/Directorio de Usuarios/i)).toBeInTheDocument()
   })
+
+  it('11. Limpia búsqueda, filtra por estado, cambia rol/estado al editar y carga historial asíncrono', async () => {
+    const usuario = userEvent.setup()
+    const onActualizarMock = vi.fn()
+    const onCargarHistorialMock = vi.fn().mockResolvedValue([
+      { id: 9, fecha: '2026-03-01 12:00', accion: 'Cambio de estado', detalle: 'Activado desde API' }
+    ])
+
+    render(
+      <UsuariosJefe
+        usuarios={usuariosPrueba}
+        onActualizarUsuario={onActualizarMock}
+        onCargarHistorial={onCargarHistorialMock}
+      />
+    )
+
+    const inputBuscar = screen.getByPlaceholderText(/Buscar por nombre o correo/i)
+    await usuario.type(inputBuscar, 'carlos')
+    const btnLimpiar = inputBuscar.parentElement.querySelector('button')
+    await usuario.click(btnLimpiar)
+    expect(inputBuscar).toHaveValue('')
+
+    await usuario.selectOptions(screen.getByLabelText(/Filtrar por estado/i), 'inactivos')
+    expect(screen.getByText('Carlos Trabajador')).toBeInTheDocument()
+    expect(screen.queryByText('Administrador General')).not.toBeInTheDocument()
+    await usuario.selectOptions(screen.getByLabelText(/Filtrar por estado/i), 'todos')
+
+    await usuario.click(screen.getAllByTitle(/Ver historial de actividad/i)[0])
+    expect(await screen.findByText('Activado desde API')).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar' }))
+
+    await usuario.click(screen.getAllByTitle(/Editar datos del usuario/i)[0])
+    await usuario.selectOptions(screen.getByLabelText(/Rol Asignado/i), 'trabajador')
+    await usuario.selectOptions(screen.getByLabelText(/Estado de la Cuenta/i), 'inactivo')
+    await usuario.type(screen.getByLabelText(/Nueva Contraseña/i), '123')
+    await usuario.click(screen.getByRole('button', { name: /Actualizar Usuario/i }))
+    expect(screen.getByText(/al menos 6 caracteres/i)).toBeInTheDocument()
+
+    await usuario.clear(screen.getByLabelText(/Nueva Contraseña/i))
+    await usuario.type(screen.getByLabelText(/Nueva Contraseña/i), 'nuevaClave123')
+    await usuario.click(screen.getByRole('button', { name: /Actualizar Usuario/i }))
+    expect(onActualizarMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rol: 'trabajador',
+        activo: false,
+        passwordNueva: 'nuevaClave123'
+      })
+    )
+  })
+
+  it('12. Permite eliminar un usuario, cancelar modal de usuario y visualizar distintos tipos de eventos', async () => {
+    const usuario = userEvent.setup()
+    const onEliminarMock = vi.fn()
+    const usuariosConEventos = [
+      {
+        ...usuariosPrueba[0],
+        historial: [
+          { id: 1, fecha: '2026-01-01', accion: 'Desactivación', detalle: 'Motivo prueba' },
+          { id: 2, fecha: '2026-01-02', accion: 'Compra registrada', detalle: 'Pedido #1' },
+          { id: 3, fecha: '2026-01-03', accion: 'Modificación de perfil', detalle: 'Cambio menor' }
+        ]
+      },
+      usuariosPrueba[1]
+    ]
+
+    render(
+      <UsuariosJefe
+        usuarios={usuariosConEventos}
+        usuarioActual={{ email: 'admin@sonidovivo.cl' }}
+        onEliminarUsuario={onEliminarMock}
+      />
+    )
+
+    await usuario.click(screen.getByTitle(/Eliminar usuario/i))
+    expect(onEliminarMock).toHaveBeenCalledWith(expect.objectContaining({ id: 'USR-002' }))
+
+    await usuario.click(screen.getAllByTitle(/Ver historial de actividad/i)[0])
+    expect(screen.getByText('Desactivación')).toBeInTheDocument()
+    expect(screen.getByText('Compra registrada')).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Cerrar' }))
+
+    await usuario.click(screen.getByRole('button', { name: /Nuevo Usuario/i }))
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByText('Crear Nuevo Usuario')).not.toBeInTheDocument()
+  })
 })

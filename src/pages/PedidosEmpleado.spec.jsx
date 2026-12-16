@@ -189,4 +189,44 @@ describe('PedidosEmpleado - Pruebas Unitarias', () => {
     expect(screen.queryByText(/Acción Operativa/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^(preparar|despachar|marcar entregado|cancelar)$/i })).not.toBeInTheDocument()
   })
+
+  it('8. Permite filtrar pedidos por estado, marcar como entregado y cancelar con confirmación', async () => {
+    const usuario = userEvent.setup()
+    const mockActualizarEstado = vi.fn()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    const pedidosCompletos = [
+      ...pedidosMock,
+      { id: 105, fecha: '2026-05-17', cliente: 'Luis Vega', tipoEntrega: 'Retiro local', productos: [], total: 10000, estado: 'Entregado' },
+      { id: 106, fecha: '2026-05-18', cliente: 'Elena Mora', tipoEntrega: 'Retiro local', productos: [], total: 10000, estado: 'Cancelado' }
+    ]
+
+    render(
+      <MemoryRouter>
+        <PedidosEmpleado
+          pedidos={pedidosCompletos}
+          productos={productosMock}
+          onActualizarEstadoPedido={mockActualizarEstado}
+        />
+      </MemoryRouter>
+    )
+
+    expect(screen.getByText('Completado')).toBeInTheDocument()
+    expect(screen.getByText('Cancelado')).toBeInTheDocument()
+
+    await usuario.click(screen.getByRole('button', { name: /Solo pendientes/i }))
+    expect(screen.getByText('Juan Perez')).toBeInTheDocument()
+    expect(screen.queryByText('Carlos Soto')).not.toBeInTheDocument()
+
+    await usuario.click(screen.getByRole('button', { name: /Ver todos/i }))
+    await usuario.click(screen.getByRole('button', { name: /Marcar entregado/i }))
+    expect(mockActualizarEstado).toHaveBeenCalledWith(103, 'Entregado')
+
+    await usuario.click(screen.getAllByRole('button', { name: /Cancelar/i })[0])
+    expect(mockActualizarEstado).toHaveBeenCalledWith(101, 'Cancelado')
+
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(false)
+    await usuario.click(screen.getAllByRole('button', { name: /Cancelar/i })[0])
+    expect(mockActualizarEstado).toHaveBeenCalledTimes(2)
+  })
 })
